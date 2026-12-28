@@ -1,2 +1,23 @@
-# stash
-Pure NC encrypted content-addressed object &amp; blob store (v0.2.0)
+# nomancry-inprod/stash
+
+Encrypted Content-Addressed Object & Blob Store (S3-style) in pure **NC (`.nc`)**. Default port `:7437`.
+
+![Architecture](assets/architecture.svg)
+
+## Key Capabilities
+
+| Feature | Implementation |
+|---|---|
+| Compile-time Upload Safety | `linear struct UploadLease` — must commit via `stash_upload_commit` or abort via `stash_upload_abort` |
+| Content Addressing & Dedup | BLAKE2b-256 content hashes with automatic deduplication & read-time integrity check |
+| Pure Crypto Core (`uses []`) | `XChaCha20-Poly1305` AEAD + Keyed BLAKE2b-256 MAC + `ct_eq` presigned URL verification |
+| S3-Style HTTP API | `PUT / GET / DELETE /buckets/<bucket>/<key>`, `/metrics`, `/health` |
+
+## Quickstart
+
+```sh
+nc check --manifest nc.toml
+nc test src/main.nc
+nc build --release src/main.nc
+./stash serve --dir ./stash_data --port 7437 --auth-token "$STASH_TOKEN"
+```
