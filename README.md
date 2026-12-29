@@ -8,7 +8,7 @@ Encrypted Content-Addressed Object & Blob Store (S3-style) in pure **NC (`.nc`)*
 
 | Feature | Implementation |
 |---|---|
-| Compile-time Upload Safety | `linear struct UploadLease` — must commit via `stash_upload_commit` or abort via `stash_upload_abort` |
+| Compile-time Upload Safety | `linear struct UploadLease`: must commit via `stash_upload_commit` or abort via `stash_upload_abort` |
 | Content Addressing & Dedup | BLAKE2b-256 content hashes with automatic deduplication & read-time integrity check |
 | Pure Crypto Core (`uses []`) | `XChaCha20-Poly1305` AEAD + Keyed BLAKE2b-256 MAC + `ct_eq` presigned URL verification |
 | S3-Style HTTP API | `PUT / GET / DELETE /buckets/<bucket>/<key>`, `/metrics`, `/health` |
