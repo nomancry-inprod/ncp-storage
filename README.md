@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/logo-y2k.png" width="280" alt="ncp-storage logo">
+</p>
+
 # nomancry-inprod/ncp-storage
 
 Encrypted Content-Addressed Object & Blob Store (S3-style) in pure **NC (`.nc`)**. Default port `:7437`.
