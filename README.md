@@ -1,4 +1,4 @@
-# nomancry-inprod/stash
+# nomancry-inprod/ncp-storage
 
 Encrypted Content-Addressed Object & Blob Store (S3-style) in pure **NC (`.nc`)**. Default port `:7437`.
 
