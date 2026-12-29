@@ -143,6 +143,9 @@ pub fn stash_http_dispatch(s_in: StashStore, raw_req: str, auth_token: str, enc_
         let b: str = str_slice(rest, 0, sl)
         let k: str = str_slice(rest, sl + 1, str_len(rest))
         let ttl: i64 = parse_i64(extract_qparam(raw_path, "ttl_ms", "60000"))
+        if ttl <= 0 || ttl > 86400000 {
+            return HttpDispatchResult { store: s_in, response: http_resp(400, "application/json", "{\"ok\":false,\"error\":\"invalid ttl_ms\"}") }
+        }
         let exp: i64 = clock_now_ms() + ttl
         let tok: str = stash_presign_token(enc_key, b, k, exp)
         let url: str = str_concat("/buckets/", str_concat(b, str_concat("/", str_concat(k, str_concat("?exp=", str_concat(i64_to_str(exp), str_concat("&sig=", tok)))))))

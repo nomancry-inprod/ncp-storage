@@ -174,6 +174,18 @@ pub fn stash_verify_on_disk(s: StashStore) -> VerifyResult
     }
 }
 
+pub fn stash_verify_object_aead(s: StashStore, bucket: str, key: str, enc_key: secret[bytes[32]]) -> VerifyResult
+    uses [FS.Read, FS.Write]
+{
+    let vr: VerifyResult = stash_verify_on_disk(s)
+    if !vr.ok { return vr }
+    let go: GetObjectOutcome = stash_get_object(s, bucket, key, enc_key)
+    if !go.ok {
+        return VerifyResult { ok: false, checked_frames: vr.checked_frames, merkle_root: vr.merkle_root, err: go.err }
+    }
+    return vr
+}
+
 pub fn stash_metrics_prom(s: StashStore) -> str {
     let mut out: str = "# TYPE stash_objects_total gauge\nstash_objects_total "
     out = str_concat(out, i64_to_str(s.object_count))
