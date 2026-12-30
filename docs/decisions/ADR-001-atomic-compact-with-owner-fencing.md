@@ -23,4 +23,4 @@ Maintain accurate reference counts across PUT/overwrite/DELETE operations, enfor
 
 - **Positive:** Crash-safe space reclamation, accurate `object_count`/`blob_refs` tracking on overwrites, and verified `provide { FakeClock }` presign tests.
 - **Negative / Trade-offs:** Reclaiming deleted-object space requires invoking compaction (or scheduling it) rather than freeing bytes inline.
-- **Follow-up / Verification:** Verified on `nc v4.4.0` via `nc check`, `nc test`, and `nc build --release`.
+- **Follow-up / Verification:** Verified on `nc v0.0.41` via `nc check`, `nc test`, and `nc build --release`.
