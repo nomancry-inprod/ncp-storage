@@ -2,6 +2,13 @@ mod types
 
 // Compile-time linear upload lease: every started object upload MUST be
 // finalized via `stash_upload_commit` or discarded via `stash_upload_abort`.
+// Compile-time Validated Type (Nomancry v4.1+) for TCP listen ports (0 = ephemeral, 1..=65535 = explicit).
+pub type ListenPort = i64 where self >= 0 && self <= 65535
+
+pub fn parse_listen_port(raw: str) -> res[ListenPort, str] {
+    return ListenPort.parse(untrusted(raw))
+}
+
 pub linear struct UploadLease {
     token: str,
 }
