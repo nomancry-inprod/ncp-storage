@@ -37,7 +37,12 @@ pub fn main() -> i64
     let dir: str = cli_flag("--dir").unwrap_or("./stash_data")
     let pass: str = cli_flag("--master-pass").unwrap_or("stash-dev-passphrase")
     let auth: str = cli_flag("--auth-token").unwrap_or("")
-    let port: i64 = parse_i64(cli_flag("--port").unwrap_or("7437"))
+    let port_res: res[ListenPort, str] = parse_listen_port(cli_flag("--port").unwrap_or("7437"))
+    let mut port: i64 = 7437
+    match port_res {
+        Ok(p) => { port = p.raw() }
+        Err(e) => { print(str_concat("error: invalid --port: ", e)) return 1 }
+    }
     let enc_key: secret[bytes[32]] = stash_derive_key(secret(pass), "stash-root")
 
     if str_eq(cmd, "serve") { return run_serve(dir, port, auth, enc_key) }
@@ -262,4 +267,37 @@ pub fn test_stash_reads_whole_request_from_socket()
     tcp_close(listen_fd)
     assert(str_eq(cut.raw_req, ""))
     assert(str_contains(cut.error_response, "400 Bad Request"))
+}
+
+pub fn test_stash_validated_port_boundaries() {
+    let fixed: ListenPort = ListenPort(7437)
+    assert_eq(fixed.raw(), 7437)
+    match parse_listen_port("0") {
+        Ok(p) => assert_eq(p.raw(), 0),
+        Err(_) => assert(false),
+    }
+    match parse_listen_port("65535") {
+        Ok(p) => assert_eq(p.raw(), 65535),
+        Err(_) => assert(false),
+    }
+    match parse_listen_port("-1") {
+        Ok(_) => assert(false),
+        Err(_) => assert(true),
+    }
+    match parse_listen_port("65536") {
+        Ok(_) => assert(false),
+        Err(_) => assert(true),
+    }
+    match parse_listen_port("+7437") {
+        Ok(_) => assert(false),
+        Err(_) => assert(true),
+    }
+    match parse_listen_port(" 7437") {
+        Ok(_) => assert(false),
+        Err(_) => assert(true),
+    }
+    match parse_listen_port("secret-bad-port-sentinel") {
+        Ok(_) => assert(false),
+        Err(msg) => assert(!str_contains(msg, "secret-bad-port-sentinel")),
+    }
 }
