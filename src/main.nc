@@ -301,3 +301,74 @@ pub fn test_stash_validated_port_boundaries() {
         Err(msg) => assert(!str_contains(msg, "secret-bad-port-sentinel")),
     }
 }
+
+pub fn test_stash_compact_reclaims_wal_and_survives_reopen()
+    uses [FS.Read, FS.Write, Clock]
+{
+    let dir: str = str_concat("/tmp/stash_t6_", i64_to_str(clock_now_ns()))
+    let k: secret[bytes[32]] = stash_derive_key(secret("stash-key-6"), "compact")
+    let mut s: StashStore = stash_open(dir).unwrap_or(stash_empty(dir))
+
+    let r1: HttpDispatchResult = stash_http_dispatch(s, "PUT /buckets/b/k1 HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\npayload-v1-old-bytes", "stok", k)
+    s = r1.store
+    let r2: HttpDispatchResult = stash_http_dispatch(s, "PUT /buckets/b/k1 HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\npayload-v2-live", "stok", k)
+    s = r2.store
+    let r3: HttpDispatchResult = stash_http_dispatch(s, "PUT /buckets/b/k2 HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\nshared-dedup-blob", "stok", k)
+    s = r3.store
+    let r4: HttpDispatchResult = stash_http_dispatch(s, "PUT /buckets/b/k3 HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\nshared-dedup-blob", "stok", k)
+    s = r4.store
+    let r5: HttpDispatchResult = stash_http_dispatch(s, "PUT /buckets/b/dead HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\ntemporary-dead-payload", "stok", k)
+    s = r5.store
+    let d1: HttpDispatchResult = stash_http_dispatch(s, "DELETE /buckets/b/dead HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\n", "stok", k)
+    s = d1.store
+    let d2: HttpDispatchResult = stash_http_dispatch(s, "DELETE /buckets/b/k2 HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\n", "stok", k)
+    s = d2.store
+    assert(s.seq == 7)
+    assert(s.object_count == 2)
+
+    let wal_before: str = fs_read(s.wal_path).unwrap_or("")
+
+    // Negative: unauthorized POST /compact and GET /compact must not mutate WAL
+    let unauth: HttpDispatchResult = stash_http_dispatch(s, "POST /compact HTTP/1.1\r\nAuthorization: Bearer wrong\r\n\r\n", "stok", k)
+    assert(str_contains(unauth.response, "401 Unauthorized"))
+    assert(str_eq(fs_read(s.wal_path).unwrap_or(""), wal_before))
+
+    let get_c: HttpDispatchResult = stash_http_dispatch(s, "GET /compact HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\n", "stok", k)
+    assert(str_contains(get_c.response, "404 Not Found"))
+    assert(str_eq(fs_read(s.wal_path).unwrap_or(""), wal_before))
+
+    // Positive: authorized POST /compact shrinks WAL and preserves live objects
+    let cmp: HttpDispatchResult = stash_http_dispatch(s, "POST /compact HTTP/1.1\r\nAuthorization: Bearer stok\r\n\r\n", "stok", k)
+    assert(str_contains(cmp.response, "200 OK"))
+    assert(str_contains(cmp.response, "\"compacted_seq\":2"))
+    assert(str_contains(cmp.response, "\"live_objects\":2"))
+    s = cmp.store
+
+    let wal_after: str = fs_read(s.wal_path).unwrap_or("")
+    assert(str_len(wal_after) < str_len(wal_before))
+    assert(stash_verify_on_disk(s).ok)
+
+    // Restart/replay integrity check
+    let reopened: StashStore = stash_open(dir).unwrap_or(stash_empty(dir))
+    assert(reopened.seq == 2)
+    assert(reopened.object_count == 2)
+    assert(stash_check_key(reopened, k).is_ok())
+    assert(str_eq(stash_get_object(reopened, "b", "k1", k).data, "payload-v2-live"))
+    assert(str_eq(stash_get_object(reopened, "b", "k3", k).data, "shared-dedup-blob"))
+    assert(!stash_get_object(reopened, "b", "dead", k).ok)
+    assert(!stash_get_object(reopened, "b", "k2", k).ok)
+}
+
+pub fn test_stash_presign_deterministic_with_fake_clock()
+    uses [Clock]
+{
+    let k: secret[bytes[32]] = stash_derive_key(secret("stash-key-clock"), "clock")
+    provide { FakeClock } {
+        let now: i64 = clock_now_ms()
+        assert_eq(now, 1700000000000)
+        let sig: str = stash_presign_token(k, "bkt", "doc.txt", now + 60000)
+        assert_eq(str_len(sig), 32)
+        assert(stash_verify_presign(k, "bkt", "doc.txt", now + 60000, now, sig))
+        assert(!stash_verify_presign(k, "bkt", "doc.txt", now + 60000, now + 60001, sig))
+    }
+}

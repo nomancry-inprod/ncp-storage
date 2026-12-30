@@ -6,6 +6,7 @@ import crypto_blob
 
 pub fn stash_empty(dir: str) -> StashStore {
     let o: map[str, str] = map[str, str]()
+    let ok_list: vec[str] = vec[str]()
     let b: map[str, str] = map[str, str]()
     let r: map[str, i64] = map[str, i64]()
     return StashStore {
@@ -18,6 +19,7 @@ pub fn stash_empty(dir: str) -> StashStore {
         seq: 0,
         last_hash: stash_zero_hash(),
         objects: o,
+        object_keys: ok_list,
         blobs: b,
         blob_refs: r,
         object_count: 0,
@@ -59,7 +61,14 @@ pub fn stash_apply_wal(s_in: StashStore, line: str) -> res[StashStore, str] {
             let chash: str = sealed[0]
             let env: str = sealed[1]
             if str_len(s.first_blob) == 0 { s.first_blob = chash }
-            if s.objects.get(obj_key).is_none() { s.object_count = s.object_count + 1 }
+            if s.objects.get(obj_key).is_none() { s.object_keys.push(obj_key) }
+            let prev_ch: str = s.objects.get(obj_key).unwrap_or("")
+            if str_len(prev_ch) == 0 {
+                s.object_count = s.object_count + 1
+            } else {
+                let prc: i64 = s.blob_refs.get(prev_ch).unwrap_or(0)
+                if prc > 0 { s.blob_refs.set(prev_ch, prc - 1) }
+            }
             s.objects.set(obj_key, chash)
             if s.blobs.get(chash).is_none() {
                 s.blobs.set(chash, env)
@@ -220,6 +229,46 @@ pub fn stash_delete_object(s_in: StashStore, bucket: str, key: str) -> res[Stash
 {
     return stash_append(s_in, "DEL", str_concat(bucket, str_concat("/", key)), "deleted")
 }
+// Rewrites wal.stash atomically with only live objects and a fresh Merkle chain,
+// reclaiming dead AEAD blobs and DEL tombstones while preserving deduplication.
+pub fn stash_compact(s_in: StashStore) -> res[StashStore, str]
+    uses [FS.Read, FS.Write, Clock]
+{
+    if str_len(s_in.owner) == 0 || !str_eq(fs_read(s_in.owner_path).unwrap_or(""), s_in.owner) {
+        return Err("store is not owned by this process; restart to write")
+    }
+    let now_ms: i64 = clock_now_ms()
+    let mut ns: StashStore = stash_empty(s_in.dir)
+    ns.owner = s_in.owner
+    let mut out_wal: str = ""
+    let mut i: i64 = 0
+    while i < s_in.object_keys.len() {
+        let obj_key: str = s_in.object_keys[i]
+        let chash: str = s_in.objects.get(obj_key).unwrap_or("")
+        if str_len(chash) > 0 {
+            let env: str = s_in.blobs.get(chash).unwrap_or("")
+            if str_len(env) > 0 {
+                let val: str = str_concat(chash, str_concat("@", env))
+                let line: str = stash_encode_wal_line(ns.seq + 1, now_ms, "PUT", obj_key, val, ns.last_hash)
+                let ar: res[StashStore, str] = stash_apply_wal(ns, line)
+                match ar {
+                    Err(e) => return Err(e),
+                    Ok(next_s) => {
+                        ns = next_s
+                        out_wal = str_concat(out_wal, line)
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    let wr: res[i64, str] = fs_write_atomic(s_in.wal_path, out_wal)
+    match wr {
+        Err(e) => return Err(str_concat("WAL compact failed: ", e)),
+        Ok(_) => return Ok(ns),
+    }
+}
+
 
 pub fn stash_stats(s: StashStore) -> StashStats {
     return StashStats {

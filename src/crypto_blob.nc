@@ -56,7 +56,9 @@ pub fn stash_derive_key(passphrase: secret[str], label: str) -> secret[bytes[32]
     return crypto_kdf(passphrase, salt, rounds)
 }
 
-pub fn stash_aead_seal(key: secret[bytes[32]], content_hash: str, plaintext: str) -> str {
+pub fn stash_aead_seal(key: secret[bytes[32]], content_hash: str, plaintext: str) -> str
+    post (out) => str_starts_with(out, "SENC1:")
+{
     let nonce_hex: str = str_slice(stash_blake2b_hex(str_concat("STASH1N|", content_hash)), 0, 48)
     let nonce: bytes[24] = hex_to_bytes24(nonce_hex)
     let ct_hex: str = crypto_aead_encrypt(key, nonce, plaintext)
@@ -83,7 +85,10 @@ pub fn stash_aead_open(key: secret[bytes[32]], content_hash: str, stored: str) -
     }
 }
 
-pub fn stash_presign_token(key: secret[bytes[32]], bucket: str, obj_key: str, exp_ms: i64) -> str {
+pub fn stash_presign_token(key: secret[bytes[32]], bucket: str, obj_key: str, exp_ms: i64) -> str
+    pre exp_ms > 0
+    post (out) => str_len(out) == 32
+{
     let msg: str = str_concat("PRESIGN1|", str_concat(bucket, str_concat("/", str_concat(obj_key, str_concat("|", i64_to_str(exp_ms))))))
     return str_slice(crypto_bytes_to_hex(crypto_blake2b_keyed(key, msg)), 0, 32)
 }

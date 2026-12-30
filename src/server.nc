@@ -135,6 +135,24 @@ pub fn stash_http_dispatch(s_in: StashStore, raw_req: str, auth_token: str, enc_
         let vr: VerifyResult = stash_verify_on_disk(s_in)
         return HttpDispatchResult { store: s_in, response: http_resp(200, "application/json", str_concat("{\"ok\":", str_concat(json_encode_bool(vr.ok), str_concat(",\"frames\":", str_concat(i64_to_str(vr.checked_frames), "}"))))) }
     }
+    if str_eq(path, "/compact") && str_eq(method, "POST") {
+        let cr: res[StashStore, str] = stash_compact(s_in)
+        match cr {
+            Ok(ns) => {
+                let mut j: str = "{\"ok\":true,\"compacted_seq\":"
+                j = str_concat(j, i64_to_str(ns.seq))
+                j = str_concat(j, ",\"live_objects\":")
+                j = str_concat(j, i64_to_str(ns.object_count))
+                j = str_concat(j, ",\"unique_blobs\":")
+                j = str_concat(j, i64_to_str(ns.unique_blobs))
+                j = str_concat(j, ",\"merkle_root\":")
+                j = str_concat(j, json_quote(ns.last_hash))
+                j = str_concat(j, "}")
+                return HttpDispatchResult { store: ns, response: http_resp(200, "application/json", j) }
+            }
+            Err(e) => return HttpDispatchResult { store: s_in, response: http_error(500, e) },
+        }
+    }
     if str_starts_with(path, "/presign/") && str_eq(method, "POST") {
         let rest: str = str_slice(path, 9, str_len(path))
         let sl: i64 = find_char(rest, "/", 0)
@@ -197,7 +215,9 @@ fn http_read_fail(status: i64, err: str) -> HttpReadResult {
 }
 
 // Declared body length, 0 when there is no body, or -1 when it is not a plain decimal.
-pub fn http_content_length(head: str) -> i64 {
+pub fn http_content_length(head: str) -> i64
+    post (out) => out >= -1
+{
     let v: str = http_extract_header(head, "Content-Length")
     if str_len(v) == 0 { return 0 }
     if str_len(v) > 12 { return -1 }
@@ -271,6 +291,7 @@ pub fn stash_serve(s_in: StashStore, host: str, port: i64, max_reqs: i64, timeou
     let mut s: StashStore = s_in
     let listen_fd: i64 = tcp_listen_addr(host, port)
     if listen_fd < 0 { return Err("failed to bind TCP listener") }
+    defer tcp_close(listen_fd)
     let bound: i64 = tcp_listen_port(listen_fd)
     print(str_concat(str_concat("Stash Object Store v0.2.0 listening on http://", host), str_concat(":", i64_to_str(bound))))
     let mut served: i64 = 0
@@ -278,6 +299,7 @@ pub fn stash_serve(s_in: StashStore, host: str, port: i64, max_reqs: i64, timeou
     while running {
         let cli_fd: i64 = tcp_accept_timeout(listen_fd, timeout_ms)
         if cli_fd >= 0 {
+            defer tcp_close(cli_fd)
             let _rc: i64 = http_set_sock_timeouts(cli_fd, timeout_ms, timeout_ms)
             let rr: HttpReadResult = http_read_request(cli_fd, timeout_ms)
             if str_len(rr.error_response) > 0 {
@@ -291,10 +313,8 @@ pub fn stash_serve(s_in: StashStore, host: str, port: i64, max_reqs: i64, timeou
                 let _wr: res[i64, str] = tcp_write_all_timeout(cli_fd, disp.response, timeout_ms)
                 served = served + 1
             }
-            tcp_close(cli_fd)
         }
         if max_reqs > 0 && served >= max_reqs { running = false }
     }
-    tcp_close(listen_fd)
     return Ok(served)
 }

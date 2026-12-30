@@ -48,6 +48,7 @@ pub struct StashStore {
     seq: i64,
     last_hash: str,
     objects: map[str, str],
+    object_keys: vec[str],
     blobs: map[str, str],
     blob_refs: map[str, i64],
     object_count: i64,
