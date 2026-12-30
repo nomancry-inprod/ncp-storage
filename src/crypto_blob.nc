@@ -66,12 +66,11 @@ pub fn stash_aead_seal(key: secret[bytes[32]], content_hash: str, plaintext: str
 
 pub fn stash_aead_open(key: secret[bytes[32]], content_hash: str, stored: str) -> res[str, str] {
     if !str_starts_with(stored, "SENC1:") { return Err("invalid stash envelope") }
-    let p1: i64 = find_char(stored, ":", 6)
-    let p2: i64 = find_char(stored, ":", p1 + 1)
-    if p1 < 0 || p2 < 0 { return Err("corrupt stash envelope") }
-    let nonce_hex: str = str_slice(stored, 6, p1)
-    let ct_hex: str = str_slice(stored, p1 + 1, p2)
-    let mac_hex: str = str_slice(stored, p2 + 1, str_len(stored))
+    let parts: vec[str] = str_split(stored, ":")
+    if parts.len() != 4 { return Err("corrupt stash envelope") }
+    let nonce_hex: str = parts[1]
+    let ct_hex: str = parts[2]
+    let mac_hex: str = parts[3]
     let expected: str = str_slice(crypto_bytes_to_hex(crypto_blake2b_keyed(key, str_concat("STASH1M|", str_concat(content_hash, str_concat("|", ct_hex))))), 0, 32)
     if !ct_eq(mac_hex, expected) { return Err("stash AEAD authentication failed") }
     let pt_r: res[str, str] = crypto_aead_decrypt(key, hex_to_bytes24(nonce_hex), ct_hex)

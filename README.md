@@ -29,3 +29,5 @@ nc test src/main.nc
 nc build --release src/main.nc
 ./stash serve --dir ./stash_data --port 7437 --auth-token "$STASH_TOKEN"
 ```
+
+`PUT` needs a `Content-Length` header and accepts text bodies up to 16 MiB. Bodies with NUL bytes, and bucket or key names containing `|`, are refused with `400`. See [SECURITY.md](SECURITY.md) for the other limits.

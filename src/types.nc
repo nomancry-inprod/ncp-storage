@@ -31,6 +31,13 @@ pub struct GetObjectOutcome {
 pub struct StashStore {
     dir: str,
     wal_path: str,
+    owner_path: str,
+    // Fencing token written by `stash_open`; empty for a read-only `stash_load`.
+    owner: str,
+    // Bytes after the last complete WAL frame (an interrupted, unacknowledged append).
+    torn_bytes: i64,
+    // Content hash of the first stored blob; used to check the master key.
+    first_blob: str,
     seq: i64,
     last_hash: str,
     objects: map[str, str],
